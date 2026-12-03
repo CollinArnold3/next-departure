@@ -1,0 +1,24 @@
+# Never in the public repository (capstone section 5)
+data_raw/
+notes/
+.venv
+.venv.nosync/
+.streamlit/secrets.toml
+.env
+
+# Course materials (the instructor's files, not yours to publish)
+Week */
+Capstone Project/
+Installation Guides/
+
+# System and Python clutter
+.DS_Store
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Local tooling
+.claude/
+
+# Streamlit Cloud reads uv.lock before requirements.txt; deploy from requirements.txt
+uv.lock

@@ -1,0 +1,21 @@
+[project]
+name = "fda1-housing"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "ipykernel>=7.3.0",
+    "matplotlib>=3.11.2",
+    "nbformat>=5.11.1",
+    "numpy>=2.5.3",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.6",
+    "plotly>=7.1.0",
+    "requests>=2.34.2",
+    "scikit-learn>=1.9.1",
+    "streamlit>=1.64.0",
+    "xgboost>=3.4.1",
+    "yfinance>=1.7.0",
+]
+
+[tool.uv.workspace]
+members = []
