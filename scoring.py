@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 
 MONTHS = [f"t{m:02d}" for m in range(1, 13)]
-BASE_REQUIRED = ["rent", "income", "unemployment", "mig_per_1000", "t_annual"]
+BASE_REQUIRED = ["rent", "income", "unemployment", "mig_per_1000", "t_annual",
+                 "finance_per_1000", "young_share"]
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,14 @@ FACTORS = [
            "How much does a strong job market matter?",
            "USDA Economic Research Service (from BLS LAUS)", "2023",
            "Unemployment rate"),
+    Factor("finance_per_1000", "Finance job scene", "finance jobs per 1,000 residents", "higher",
+           "How much does a big local finance and insurance industry matter?",
+           "U.S. Census Bureau, County Business Patterns (NAICS 52, finance and insurance)", "2023",
+           "Jobs at finance and insurance businesses located in the county, per 1,000 residents"),
+    Factor("young_share", "Young professionals", "% of residents aged 25 to 34", "higher",
+           "How much do you want lots of people your age around?",
+           "U.S. Census Bureau, county population by age and sex (Vintage 2024)", "July 1, 2024",
+           "Share of residents aged 25 to 34"),
     Factor("mig_per_1000", "Where people are moving", "net movers per 1,000 residents", "higher",
            "How much do you want to land where people are moving to?",
            "U.S. Census Bureau, population estimates (Vintage 2024)", "2024",

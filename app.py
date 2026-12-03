@@ -16,6 +16,7 @@ from scoring import FACTORS, FACTOR_BY_KEY, IMPORTANCE, MONTHS, score, weights_f
 st.set_page_config(page_title="Next Departure", page_icon="✈️", layout="wide")
 
 DATA = Path(__file__).parent / "data_clean" / "site_counties.csv"
+REPO = "https://github.com/CollinArnold3/next-departure"
 STEPS = [f.key for f in FACTORS]          # one check-in question per factor
 N_STEPS = len(STEPS)
 DEFAULTS = {"home_fips": "05007", "ideal": 68, **{k: "Somewhat" for k in STEPS}}
@@ -105,7 +106,7 @@ def fmt(key: str, v) -> str:
     return {
         "rent": f"${v:,.0f}/mo", "income": f"${v:,.0f}", "unemployment": f"{v:.1f}%",
         "mig_per_1000": f"{v:+.1f}", "temp_gap": f"{v:.1f}°F", "distance": f"{v:,.0f} mi",
-        "disasters": f"{v:.0f}",
+        "disasters": f"{v:.0f}", "finance_per_1000": f"{v:.1f}", "young_share": f"{v:.1f}%",
     }[key]
 
 
@@ -181,7 +182,7 @@ def restart():
 
 def checkin_page():
     st.title("Next Departure")
-    st.caption("Where should a finance graduate land? Answer seven check-in questions; "
+    st.caption(f"Where should a finance graduate land? Answer {N_STEPS} check-in questions; "
                "your plane flies a little farther with each one.")
     pct = ss.step / N_STEPS * 100
     st.html(flight_banner(ss.prev_pct, pct, home_row().state))
@@ -389,7 +390,10 @@ def how_page():
     st.title("How this works")
     all_n = len(counties)
     df = current_scores()
-    missing = {c: int(counties[c].isna().sum()) for c in ["rent", "income", "unemployment", "mig_per_1000", "t_annual"]}
+    noise_j = int((df.finance_noise == "J").sum())
+    zero_fin = int((counties.finance_jobs == 0).sum())
+    missing = {c: int(counties[c].isna().sum()) for c in ["rent", "income", "unemployment", "mig_per_1000",
+                                                           "t_annual", "finance_per_1000", "young_share"]}
 
     st.markdown(f"""
 ### The data
@@ -410,12 +414,12 @@ the join.
     })
     st.dataframe(src, hide_index=True, use_container_width=True)
 
-    st.markdown("""
+    st.markdown(f"""
 ### How your answers become weights
 Each check-in question has five answers, worth points: Not at all = 0, A little = 1, Somewhat = 2,
-A lot = 3, Must-have = 4. A factor's **weight** is its points divided by the total points over all seven
+A lot = 3, Must-have = 4. A factor's **weight** is its points divided by the total points over all {N_STEPS}
 factors, so the weights always add up to 100%. If every answer is "Not at all", every factor gets an
-equal weight (1/7). Your current weights:
+equal weight (1/{N_STEPS}). Your current weights:
 """)
     st.dataframe(weights_table(), hide_index=True, use_container_width=True)
 
@@ -429,13 +433,14 @@ equal weight (1/7). Your current weights:
    the center of your home county and the center of each county. *Your kind of weather* is the average,
    over the 12 months, of the gap between that month's 2015-2024 mean temperature and your ideal
    temperature; a smaller gap is better.
-3. **Fit score** = the sum over the seven factors of (weight × factor score). It runs from 0 to 100.
+3. **Fit score** = the sum over the {N_STEPS} factors of (weight × factor score). It runs from 0 to 100.
    Counties are ranked by fit score; a tie is broken by the larger population.
 
 ### Caveats
 - **Counties left out.** A county is scored only if it has a rent, an income, an unemployment rate, a
-  migration figure, and a temperature, so {len(df):,} of {all_n:,} counties are ranked. Missing values:
+  migration figure, a temperature, a finance-jobs figure, and an age share, so {len(df):,} of {all_n:,} counties are ranked. Missing values:
   rent {missing['rent']:,} (Zillow publishes rents mainly for larger counties), income {missing['income']:,},
+  finance jobs {missing['finance_per_1000']:,}, age {missing['young_share']:,},
   unemployment {missing['unemployment']:,}, migration {missing['mig_per_1000']:,}, temperature
   {missing['t_annual']:,}. The ranked counties hold about 91% of the U.S. population, but small rural
   counties are mostly missing.
@@ -455,11 +460,28 @@ equal weight (1/7). Your current weights:
   not "cheap" in any absolute sense, and a small difference in a raw value can be a large difference in
   score where many counties are bunched together.
 - Distances are straight lines between county centers, not driving or flight distances.
+- **Finance jobs** are counted where the business is, not where the worker lives, so a county next to a
+  big finance center can score low even if many residents commute to finance jobs. County Business
+  Patterns adds statistical noise to protect businesses; {noise_j:,} of the scored counties carry the
+  "high noise" flag (J). {zero_fin} counties with no finance and insurance business in the file are
+  counted as 0 jobs, not as missing.
+- **Young professionals** is the share of all residents aged 25 to 34; it says nothing about their jobs
+  or incomes, and college towns score high because of graduate students.
 
 ### Code and data
 The data pipeline is in `scripts/build_county_table.py` and `scripts/build_site_data.py`; the scoring is
-in `scoring.py`. The site reads `data_clean/site_counties.csv`.
+in `scoring.py`. The site reads `data_clean/site_counties.csv`. Every file was downloaded on the date
+below; the size and SHA-256 fingerprint let anyone confirm they have the same file
+([sources_manifest.csv]({REPO}/blob/main/data_clean/sources_manifest.csv), [code]({REPO})).
 """)
+    man = pd.read_csv(DATA.parent / "sources_manifest.csv")
+    man = man[~man.file_name.str.startswith("hmda")]
+    st.dataframe(
+        man.rename(columns={"file_name": "File", "url": "Downloaded from", "pulled_at": "Downloaded at",
+                            "size_bytes": "Size (bytes)", "sha256": "SHA-256", "row_count": "Rows"}),
+        hide_index=True, use_container_width=True,
+        column_config={"Downloaded from": st.column_config.LinkColumn(width="large")},
+    )
 
 
 PAGES = {

@@ -1,8 +1,9 @@
 """Build data_clean/site_counties.csv, the one file the website reads.
 
 Starts from data_clean/county_table.csv (run build_county_table.py first)
-and joins one new source by the county code: NOAA nClimDiv county
-temperatures, monthly, 2015 to 2024. Raw files are only read.
+and joins three new sources by the county code: NOAA nClimDiv county
+temperatures (monthly, 2015 to 2024), Census County Business Patterns 2023
+(finance and insurance jobs), and Census county population by age (2024). Raw files are only read.
 
 Run from the project folder:
     .venv/bin/python scripts/build_site_data.py
@@ -86,6 +87,48 @@ say(f"- unmatched in county table: {len(spine_only):,}, by state: "
     + ", ".join(f"{k} {v}" for k, v in spine_only.USPS.value_counts().items()))
 say(f"- unmatched in NOAA: {len(noaa_only):,} (e.g. {', '.join(noaa_only.fips.head(3))})")
 
+
+# ------------------------------------- join: finance jobs (County Business Patterns)
+cbp = pd.read_csv(RAW / "cbp23co.zip", dtype=str)
+before = len(cbp)
+cbp = cbp[cbp["naics"] == "52----"].copy()      # NAICS 52, finance and insurance
+say(f"CBP 2023 file: {before:,} rows; filter to NAICS 52 (finance and insurance): {len(cbp):,} rows")
+cbp["fips"] = cbp["fipstate"] + cbp["fipscty"]
+cbp = cbp[~cbp["fipscty"].eq("999")]            # 999 = statewide, no county
+assert cbp["fips"].is_unique
+cbp["finance_jobs"] = pd.to_numeric(cbp["emp"])
+cbp["finance_est"] = pd.to_numeric(cbp["est"])
+cbp["finance_noise"] = cbp["emp_nf"]
+cbp = cbp[["fips", "finance_jobs", "finance_est", "finance_noise"]]
+say(f"- noise flags on employment: " + ", ".join(f"{k} {v:,}" for k, v in cbp.finance_noise.value_counts().items())
+    + " (G low, H moderate, J high noise)")
+n0 = len(site)
+site = site.merge(cbp, on="fips", how="left")
+assert len(site) == n0
+matched = site["finance_jobs"].notna().sum()
+say(f"Join: CBP finance onto the table, key fips; rows {n0:,} in, {len(site):,} out; matched {matched:,}; "
+    f"CBP rows unmatched {(~cbp.fips.isin(site.fips)).sum()}")
+# A county with a population and no NAICS 52 row has no finance establishment: 0, not blank.
+zero = site["finance_jobs"].isna() & site["POPESTIMATE2024"].notna()
+site.loc[zero, ["finance_jobs", "finance_est"]] = 0
+say(f"- {zero.sum()} counties with a population and no finance row set to 0 finance jobs")
+site["finance_per_1000"] = (site["finance_jobs"] / site["POPESTIMATE2024"] * 1000).round(2)
+
+# ------------------------------------------- join: young adults (population by age)
+age = pd.read_csv(RAW / "cc-est2024-agesex-all.csv", dtype=str, encoding="latin-1")
+before = len(age)
+age = age[age["YEAR"] == "6"].copy()            # YEAR 6 = July 1, 2024
+say(f"Age file: {before:,} rows; filter to YEAR 6 (July 1, 2024): {len(age):,} rows")
+age["fips"] = age["STATE"] + age["COUNTY"]
+for c in ["POPESTIMATE", "AGE2529_TOT", "AGE3034_TOT"]:
+    age[c] = pd.to_numeric(age[c])
+age["young_share"] = ((age["AGE2529_TOT"] + age["AGE3034_TOT"]) / age["POPESTIMATE"] * 100).round(2)
+n0 = len(site)
+site = site.merge(age[["fips", "young_share"]], on="fips", how="left")
+assert len(site) == n0
+say(f"Join: age shares onto the table, key fips; rows {n0:,} in, {len(site):,} out; "
+    f"matched {site.young_share.notna().sum():,}; age rows unmatched {(~age.fips.isin(site.fips)).sum()}")
+
 # ------------------------------------------------------------- tidy for the site
 site = site.rename(columns={
     "NAME": "county", "USPS": "state", "POPESTIMATE2024": "population",
@@ -95,17 +138,25 @@ site = site.rename(columns={
 })
 keep = ["fips", "county", "state", "lat", "lon", "population", "metro_area",
         "rent", "income", "unemployment", "mig_per_1000", "disasters",
+        "finance_jobs", "finance_est", "finance_noise", "finance_per_1000", "young_share",
         "t_annual"] + MONTHS
 site = site[keep]
 site["mig_per_1000"] = site["mig_per_1000"].round(2)
 site["rent"] = site["rent"].round(0)
 site.to_csv(CLEAN / "site_counties.csv", index=False)
 
-complete = site.dropna(subset=["rent", "income", "unemployment", "mig_per_1000", "t_annual"])
+complete = site.dropna(subset=["rent", "income", "unemployment", "mig_per_1000", "t_annual",
+                              "finance_per_1000", "young_share"])
 say(f"site_counties.csv: {len(site):,} rows, {site.shape[1]} columns; "
     f"{len(complete):,} counties have every factor")
 b = site[site.fips == "05007"].iloc[0]
-say(f"Benton County, AR check: annual mean {b.t_annual} F, January {b.t01} F, July {b.t07} F")
+say(f"Benton County, AR check: annual mean {b.t_annual} F, January {b.t01} F, July {b.t07} F; "
+    f"finance jobs {b.finance_jobs:,.0f} ({b.finance_per_1000} per 1,000); aged 25-34 {b.young_share}%")
+
+# Publish the download record (URL, time, size, SHA-256) with the site's data.
+man = pd.read_csv(RAW / "manifest.csv")
+man.to_csv(CLEAN / "sources_manifest.csv", index=False)
+say(f"sources_manifest.csv: {len(man)} downloads recorded")
 (OUT / "site_data_build_log.md").write_text("# Site data build log\n\n" + "\n".join(report) + "\n")
 
 with open(OUT / "cleaning_log.md", "w") as fh:
