@@ -11,6 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import sounds
 from scoring import FACTORS, FACTOR_BY_KEY, IMPORTANCE, MONTHS, score, weights_from_answers
 
 st.set_page_config(page_title="Next Departure", page_icon="✈️", layout="wide")
@@ -38,6 +39,7 @@ st.markdown(
 @font-face { font-family: 'IBM Plex Mono'; src: url('app/static/fonts/IBMPlexMono-Regular.ttf'); font-weight: 400; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('app/static/fonts/IBMPlexMono-Medium.ttf'); font-weight: 500; }
 @font-face { font-family: 'Inter'; src: url('app/static/fonts/Inter-Variable.ttf'); font-weight: 100 900; }
+[data-testid="stAudio"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 html, body, [class*="css"], .stMarkdown, p, li, label { font-family: 'Inter', sans-serif; }
 h1, h2, h3, h4, h1 *, h2 *, h3 *, h4 * { font-family: 'Bebas Neue', sans-serif !important; letter-spacing: 1.5px; font-weight: 400 !important; color: #0C447C; }
 h1 { color: #0C447C !important; }
@@ -122,14 +124,26 @@ def plot_style(fig: go.Figure, height: int = 380) -> go.Figure:
     return fig
 
 
-def chime() -> np.ndarray:
-    """A two-note airport chime, made here so the repository needs no sound file."""
-    sr = 44100
-    out = []
-    for freq in (784.0, 622.3, 523.3):
-        t = np.linspace(0, 0.55, int(sr * 0.55), endpoint=False)
-        out.append(np.sin(2 * np.pi * freq * t) * np.exp(-3.2 * t) * 0.35)
-    return np.concatenate(out)
+@st.cache_data
+def sound_wav(name: str, pad: int) -> bytes:
+    """A sound from sounds.py as WAV bytes. `pad` adds that many silent samples so a
+    repeat of the same sound is a new file and the browser plays it again."""
+    return sounds.to_wav(np.concatenate([sounds.SOUNDS[name](), np.zeros(pad)]))
+
+
+def play(name: str | None):
+    """Play a sound once, with no player on screen (the player is hidden by CSS)."""
+    if not name or not ss.get("sound_on", True):
+        return
+    ss.sound_n = ss.get("sound_n", 0) + 1
+    st.audio(sound_wav(name, ss.sound_n % 50), format="audio/wav", autoplay=True)
+
+
+def entered(page: str) -> bool:
+    """True on the first render of a page after coming from another page."""
+    first = ss.get("last_page") != page
+    ss.last_page = page
+    return first
 
 
 def weights_table() -> pd.DataFrame:
@@ -171,14 +185,19 @@ def save_and_go(delta: int):
         if k == "temp_gap":
             ss.answers["ideal"] = ss["ideal"]
     ss.prev_pct = ss.step / N_STEPS * 100
+    old = ss.step
     ss.step = max(0, min(N_STEPS, ss.step + delta))
     if ss.step == N_STEPS:
         ss.checked_in = True
+    # One sound per move: engines on the first leg, a pass-by for each answer, touchdown at the end.
+    ss.pending_sound = ("touchdown" if ss.step == N_STEPS else "takeoff" if old == 0 and delta > 0
+                        else "jet_whoosh" if delta > 0 else "cabin_chime")
 
 
 def restart():
     ss.prev_pct = 100.0
     ss.step = 0
+    ss.pending_sound = "cabin_chime"
 
 
 def checkin_page():
@@ -190,6 +209,8 @@ def checkin_page():
             else "??? · YOUR NEXT HOME")
     st.html(flight_banner(ss.prev_pct, pct, home_row().state, dest))
     ss.prev_pct = pct
+    entered("checkin")
+    play(ss.pop("pending_sound", None))
 
     if ss.step < N_STEPS:
         f = FACTORS[ss.step]
@@ -220,7 +241,6 @@ def checkin_page():
     else:
         top = current_scores().iloc[0]
         st.markdown(f"### You've arrived at: {top.label}")
-        st.audio(chime(), sample_rate=44100, autoplay=True)
         st.success(f"Your best fit is **{top.label}**, with a fit score of {top.fit:.1f} out of 100.")
         st.write("Your answers became these weights. Each factor's weight is its points "
                  "divided by the total points.")
@@ -269,6 +289,8 @@ def departures_page():
     st.caption(f"{len(df):,} counties scored · flying from {h.county}, {h.state} · "
                f"ideal temperature {ss.answers['ideal']}°F")
     st.html(board_html(df.head(10)))
+    if entered("departures"):
+        play("flap_clatter")
 
     c1, c2 = st.columns([1, 1.5])
     w = weights_table().sort_values("Weight (% of fit score)")
@@ -346,6 +368,7 @@ def boarding_pass(r: pd.Series, h: pd.Series) -> str:
 
 def compare_page():
     st.title("Compare two destinations")
+    entered("compare")
     df = current_scores()
     labels = df.label.tolist()
     c1, c2 = st.columns(2)
@@ -393,6 +416,7 @@ def compare_page():
 # ------------------------------------------------------------ methodology
 def how_page():
     st.title("How this works")
+    entered("how")
     all_n = len(counties)
     df = current_scores()
     noise_j = int((df.finance_noise == "J").sum())
@@ -496,4 +520,7 @@ PAGES = {
     "compare": st.Page(compare_page, title="Compare", icon=":material/compare_arrows:", url_path="compare"),
     "how": st.Page(how_page, title="How this works", icon=":material/menu_book:", url_path="how-this-works"),
 }
-st.navigation(list(PAGES.values()), position="top").run()
+page = st.navigation(list(PAGES.values()), position="top")
+_, tog = st.columns([6, 1])
+tog.toggle("Sound", value=True, key="sound_on", help="Airport sounds: engines, chimes and the board's flaps")
+page.run()
