@@ -5,6 +5,8 @@ questions, turns the answers into weights, and ranks 1,391 U.S. counties by how 
 one fits. A plane flies a little farther across the sky with each answer; the results
 arrive on a split-flap departures board.
 
+**Live site: [collinarnold.streamlit.app](https://collinarnold.streamlit.app/)**
+
 Capstone project for FINN 43203, Financial Data Analytics I (Walton College, University of Arkansas).
 
 ![The departures board](docs/departures_board.jpg)
