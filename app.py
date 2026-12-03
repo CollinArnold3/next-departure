@@ -234,21 +234,21 @@ def checkin_page():
             st.caption(f"Measured as: {f.measures.lower()} ({f.unit}); {f.better} is better.")
             b1, b2, _ = st.columns([1, 1.4, 4])
             b1.button("Back", on_click=save_and_go, args=(-1,), disabled=ss.step == 0,
-                      use_container_width=True)
+                      width="stretch")
             last = ss.step == N_STEPS - 1
             b2.button("Land the plane" if last else "Next", type="primary",
-                      on_click=save_and_go, args=(1,), use_container_width=True)
+                      on_click=save_and_go, args=(1,), width="stretch")
     else:
         top = current_scores().iloc[0]
         st.markdown(f"### You've arrived at: {top.label}")
         st.success(f"Your best fit is **{top.label}**, with a fit score of {top.fit:.1f} out of 100.")
         st.write("Your answers became these weights. Each factor's weight is its points "
                  "divided by the total points.")
-        st.dataframe(weights_table(), hide_index=True, use_container_width=True)
+        st.dataframe(weights_table(), hide_index=True, width="stretch")
         c1, c2, _ = st.columns([1.4, 1, 3])
-        if c1.button("See the departures board", type="primary", use_container_width=True):
+        if c1.button("See the departures board", type="primary", width="stretch"):
             st.switch_page(PAGES["departures"])
-        c2.button("Fly again", on_click=restart, use_container_width=True)
+        c2.button("Fly again", on_click=restart, width="stretch")
 
 
 # ------------------------------------------------------------- departures
@@ -299,7 +299,7 @@ def departures_page():
                            textposition="outside"))
     fig.update_layout(title="Your weights (% of the fit score)", xaxis_title="Weight (%)")
     fig.update_xaxes(range=[0, max(w["Weight (% of fit score)"]) * 1.25])
-    c1.plotly_chart(plot_style(fig), use_container_width=True)
+    c1.plotly_chart(plot_style(fig), width="stretch")
 
     top = df.head(10)
     routes = go.Figure()
@@ -316,7 +316,7 @@ def departures_page():
     routes.update_geos(scope="usa", projection_type="albers usa", bgcolor="rgba(0,0,0,0)",
                        landcolor="#F7FBFE", subunitcolor="#9DB8D0", showlakes=False)
     routes.update_layout(title="Flight routes from home to your top 10 (straight-line)")
-    c2.plotly_chart(plot_style(routes), use_container_width=True)
+    c2.plotly_chart(plot_style(routes), width="stretch")
 
     contrib = go.Figure()
     top_rev = top.iloc[::-1]
@@ -325,7 +325,7 @@ def departures_page():
                                  hovertemplate=f"{f.name}: %{{x:.1f}} points<extra></extra>"))
     contrib.update_layout(barmode="stack", title="Where each top-10 fit score comes from",
                           xaxis_title="Fit score points (weight × factor score, 0-100)")
-    st.plotly_chart(plot_style(contrib, 460), use_container_width=True)
+    st.plotly_chart(plot_style(contrib, 460), width="stretch")
 
     st.subheader("Full ranking")
     n = st.slider("Counties to show", 10, len(df), 25, step=5)
@@ -337,7 +337,7 @@ def departures_page():
         col = show[f.key].round(decimals)
         table[f"{f.name} ({f.unit})"] = col.astype("Int64") if decimals == 0 else col
     st.dataframe(
-        table, hide_index=True, use_container_width=True,
+        table, hide_index=True, width="stretch",
         column_config={
             "Fit score (0-100)": st.column_config.ProgressColumn(format="%.1f", min_value=0, max_value=100),
             "Close to home (miles)": st.column_config.NumberColumn(format="localized"),
@@ -388,7 +388,7 @@ def compare_page():
         f"{a} score (0-100)": [round(ra[f"pct_{f.key}"], 1) for f in FACTORS],
         f"{b} score (0-100)": [round(rb[f"pct_{f.key}"], 1) for f in FACTORS],
     })
-    st.dataframe(side, hide_index=True, use_container_width=True)
+    st.dataframe(side, hide_index=True, width="stretch")
 
     g1, g2 = st.columns(2)
     bars = go.Figure()
@@ -399,7 +399,7 @@ def compare_page():
     bars.update_layout(barmode="group", title="Factor scores side by side",
                        xaxis_title="Factor score (0-100, 100 = best of the scored counties)")
     bars.update_xaxes(range=[0, 100])
-    g1.plotly_chart(plot_style(bars, 430), use_container_width=True)
+    g1.plotly_chart(plot_style(bars, 430), width="stretch")
 
     temps = go.Figure()
     month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -410,7 +410,7 @@ def compare_page():
                     annotation_text=f"Your ideal, {ss.answers['ideal']}°F")
     temps.update_layout(title="Average monthly temperature, 2015-2024",
                         yaxis_title="Temperature (°F)", xaxis_title="Month")
-    g2.plotly_chart(plot_style(temps, 430), use_container_width=True)
+    g2.plotly_chart(plot_style(temps, 430), width="stretch")
 
 
 # ------------------------------------------------------------ methodology
@@ -441,7 +441,7 @@ the join.
         "Source": [f.source for f in FACTORS],
         "Date": [f.date for f in FACTORS],
     })
-    st.dataframe(src, hide_index=True, use_container_width=True)
+    st.dataframe(src, hide_index=True, width="stretch")
 
     st.markdown(f"""
 ### How your answers become weights
@@ -450,7 +450,7 @@ A lot = 3, Must-have = 4. A factor's **weight** is its points divided by the tot
 factors, so the weights always add up to 100%. If every answer is "Not at all", every factor gets an
 equal weight (1/{N_STEPS}). Your current weights:
 """)
-    st.dataframe(weights_table(), hide_index=True, use_container_width=True)
+    st.dataframe(weights_table(), hide_index=True, width="stretch")
 
     st.markdown(f"""
 ### How the fit score is computed
@@ -508,7 +508,7 @@ below; the size and SHA-256 fingerprint let anyone confirm they have the same fi
     st.dataframe(
         man.rename(columns={"file_name": "File", "url": "Downloaded from", "pulled_at": "Downloaded at",
                             "size_bytes": "Size (bytes)", "sha256": "SHA-256", "row_count": "Rows"}),
-        hide_index=True, use_container_width=True,
+        hide_index=True, width="stretch",
         column_config={"Downloaded from": st.column_config.LinkColumn(width="large")},
     )
 
