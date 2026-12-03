@@ -34,10 +34,10 @@ PLANE_SVG = ('<img alt="plane" width="46" height="46" src="data:image/svg+xml;ba
 st.markdown(
     """
 <style>
-@font-face { font-family: 'Bebas Neue'; src: url('/app/static/fonts/BebasNeue-Regular.ttf'); }
-@font-face { font-family: 'IBM Plex Mono'; src: url('/app/static/fonts/IBMPlexMono-Regular.ttf'); font-weight: 400; }
-@font-face { font-family: 'IBM Plex Mono'; src: url('/app/static/fonts/IBMPlexMono-Medium.ttf'); font-weight: 500; }
-@font-face { font-family: 'Inter'; src: url('/app/static/fonts/Inter-Variable.ttf'); font-weight: 100 900; }
+@font-face { font-family: 'Bebas Neue'; src: url('app/static/fonts/BebasNeue-Regular.ttf'); }
+@font-face { font-family: 'IBM Plex Mono'; src: url('app/static/fonts/IBMPlexMono-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('app/static/fonts/IBMPlexMono-Medium.ttf'); font-weight: 500; }
+@font-face { font-family: 'Inter'; src: url('app/static/fonts/Inter-Variable.ttf'); font-weight: 100 900; }
 html, body, [class*="css"], .stMarkdown, p, li, label { font-family: 'Inter', sans-serif; }
 h1, h2, h3, h4, h1 *, h2 *, h3 *, h4 * { font-family: 'Bebas Neue', sans-serif !important; letter-spacing: 1.5px; font-weight: 400 !important; color: #0C447C; }
 h1 { color: #0C447C !important; }
@@ -49,12 +49,12 @@ h1 { color: #0C447C !important; }
 .plane { position: absolute; top: 56px; }
 .bob { animation: bob 2.4s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-6px); } }
-.board { background: #0b0b0b; border-radius: 12px; padding: 14px 18px; font-family: 'IBM Plex Mono', monospace; }
+.board { background: #0C2D4F; border-radius: 12px; padding: 14px 18px; font-family: 'IBM Plex Mono', monospace; }
 .board table { width: 100%; border-collapse: separate; border-spacing: 0 5px; }
 .board th { color: #85B7EB; font-family: 'Bebas Neue'; font-size: 17px; letter-spacing: 1.5px; text-align: left; font-weight: 400; }
-.flap { display: inline-block; min-width: .68em; text-align: center; background: #1f1f1f; color: #FAC775; margin-right: 1px;
+.flap { display: inline-block; min-width: .68em; text-align: center; background: #163F6B; color: #FFFFFF; margin-right: 1px;
         padding: 1px 1px; border-radius: 2px; font-size: 17px; animation: flip .5s both; transform-origin: 50% 50%; }
-@keyframes flip { 0% { transform: rotateX(90deg); color: #1f1f1f; } 70% { transform: rotateX(-15deg); } 100% { transform: rotateX(0); } }
+@keyframes flip { 0% { transform: rotateX(90deg); color: #163F6B; } 70% { transform: rotateX(-15deg); } 100% { transform: rotateX(0); } }
 .pass { background: #F1EFE8; color: #0B1E33; border-radius: 14px; display: flex; overflow: hidden; margin-bottom: 10px; }
 .pass .main { padding: 14px 18px; flex: 1; }
 .pass .stub { background: #FAC775; padding: 14px 16px; border-left: 2px dashed #0B1E33; text-align: center; min-width: 110px; }
@@ -143,7 +143,7 @@ def weights_table() -> pd.DataFrame:
 
 
 # --------------------------------------------------------------- check-in
-def flight_banner(prev_pct: float, pct: float, home_code: str) -> str:
+def flight_banner(prev_pct: float, pct: float, home_code: str, dest: str = "??? · YOUR NEXT HOME") -> str:
     left0, left1 = 4 + prev_pct * 0.86, 4 + pct * 0.86
     anim = f"fly{int(prev_pct)}to{int(pct)}"
     clouds = "".join(
@@ -156,7 +156,7 @@ def flight_banner(prev_pct: float, pct: float, home_code: str) -> str:
 <div class="sky">{clouds}
   <div class="route"></div>
   <div class="port" style="left:4%">{home_code} · HOME</div>
-  <div class="port" style="right:4%">??? · YOUR NEXT HOME</div>
+  <div class="port" style="right:4%">{dest}</div>
   <div class="plane" style="left:{left1}%;animation:{anim} 1.8s ease-in-out both">
     <div class="bob">{PLANE_SVG}</div></div>
 </div>"""
@@ -184,9 +184,11 @@ def restart():
 def checkin_page():
     st.title("Next Departure")
     st.caption(f"Where should a finance graduate land? Answer {N_STEPS} check-in questions; "
-               "your plane flies a little farther with each one.")
+               "your plane flies a little farther to your destination with each one.")
     pct = ss.step / N_STEPS * 100
-    st.html(flight_banner(ss.prev_pct, pct, home_row().state))
+    dest = (current_scores().iloc[0].label.upper().replace(" COUNTY", "") if ss.step == N_STEPS
+            else "??? · YOUR NEXT HOME")
+    st.html(flight_banner(ss.prev_pct, pct, home_row().state, dest))
     ss.prev_pct = pct
 
     if ss.step < N_STEPS:
@@ -216,13 +218,13 @@ def checkin_page():
             b2.button("Land the plane" if last else "Next", type="primary",
                       on_click=save_and_go, args=(1,), use_container_width=True)
     else:
-        st.markdown("### Welcome to your destination")
+        top = current_scores().iloc[0]
+        st.markdown(f"### You've arrived at: {top.label}")
         st.audio(chime(), sample_rate=44100, autoplay=True)
+        st.success(f"Your best fit is **{top.label}**, with a fit score of {top.fit:.1f} out of 100.")
         st.write("Your answers became these weights. Each factor's weight is its points "
                  "divided by the total points.")
         st.dataframe(weights_table(), hide_index=True, use_container_width=True)
-        top = current_scores().iloc[0]
-        st.success(f"Now boarding: **{top.label}**, fit score {top.fit:.1f} out of 100.")
         c1, c2, _ = st.columns([1.4, 1, 3])
         if c1.button("See the departures board", type="primary", use_container_width=True):
             st.switch_page(PAGES["departures"])
@@ -246,7 +248,7 @@ def board_html(top: pd.DataFrame) -> str:
             f"<td>{flaps(f'{r.fit:5.1f}', d + 300)}</td>"
             f"<td>{flaps(fmt('rent', r.rent).replace('/mo', ''), d + 400)}</td>"
             f"<td style='font-family:Bebas Neue;font-size:19px;letter-spacing:1.5px;"
-            f"color:{'#97C459' if i == 0 else SKY}'>{status}</td></tr>"
+            f"color:{'#F0997B' if i == 0 else '#B5D4F4'}'>{status}</td></tr>"
         )
     return (
         '<div class="board"><table><tr><th>Rank</th><th>Destination (county, state)</th>'
@@ -309,14 +311,16 @@ def departures_page():
     cols = {"rank": "Rank", "label": "County", "fit": "Fit score (0-100)"}
     table = show[list(cols)].rename(columns=cols)
     for f in FACTORS:
-        table[f"{f.name} ({f.unit})"] = show[f.key]
+        decimals = 0 if f.key in ("distance", "rent", "income", "disasters") else 1
+        col = show[f.key].round(decimals)
+        table[f"{f.name} ({f.unit})"] = col.astype("Int64") if decimals == 0 else col
     st.dataframe(
         table, hide_index=True, use_container_width=True,
         column_config={
             "Fit score (0-100)": st.column_config.ProgressColumn(format="%.1f", min_value=0, max_value=100),
             "Close to home (miles)": st.column_config.NumberColumn(format="localized"),
-            "Low rent ($ per month)": st.column_config.NumberColumn(format="dollar"),
-            "High local income ($ per year)": st.column_config.NumberColumn(format="dollar"),
+            "Low rent ($ per month)": st.column_config.NumberColumn(format="localized"),
+            "High local income ($ per year)": st.column_config.NumberColumn(format="localized"),
             "Strong job market (% unemployed)": st.column_config.NumberColumn(format="%.1f"),
             "Where people are moving (net movers per 1,000 residents)": st.column_config.NumberColumn(format="%.1f"),
             "Your kind of weather (°F from your ideal)": st.column_config.NumberColumn(format="%.1f"),
