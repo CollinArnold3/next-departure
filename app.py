@@ -22,6 +22,21 @@ STEPS = [f.key for f in FACTORS]          # one check-in question per factor
 N_STEPS = len(STEPS)
 DEFAULTS = {"home_fips": "05007", "ideal": 68, **{k: "Somewhat" for k in STEPS}}
 
+STATE_NAMES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
+    "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana",
+    "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri",
+    "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey",
+    "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio",
+    "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
+    "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont",
+    "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+    "PR": "Puerto Rico",
+}
+ALL_STATES = "All states"
+
 AMBER, NAVY, CREAM, SKY = "#FAC775", "#0C2D4F", "#F1EFE8", "#85B7EB"
 ACCENT, BLUE = "#D85A30", "#185FA5"     # chart colors that read well on the light sky background
 _PLANE = (
@@ -284,10 +299,30 @@ def departures_page():
                 "Benton County, AR, every factor matters \"Somewhat\", and the ideal temperature is 68°F.")
         if st.button("Check in now", type="primary"):
             st.switch_page(PAGES["checkin"])
-    df = current_scores()
+    us = current_scores()
     h = home_row()
-    st.caption(f"{len(df):,} counties scored · flying from {h.county}, {h.state} · "
-               f"ideal temperature {ss.answers['ideal']}°F")
+    # State filter: rank only one state's counties. Fit scores stay the same (they compare each
+    # county with every scored county in the U.S.); only the rank is counted within the state.
+    ss.setdefault("rank_state", ALL_STATES)
+    options = [ALL_STATES] + sorted(us.state.unique(), key=lambda c: STATE_NAMES.get(c, c))
+    if ss.rank_state not in options:
+        ss.rank_state = ALL_STATES
+    c0, _ = st.columns([1.3, 3])
+    ss.rank_state = c0.selectbox(
+        "Rank within", options, index=options.index(ss.rank_state),
+        format_func=lambda c: c if c == ALL_STATES else f"{STATE_NAMES.get(c, c)} ({c})",
+        help="Show the ranking for one state only. Fit scores don't change; the rank is counted within the state.")
+    filtered = ss.rank_state != ALL_STATES
+    if filtered:
+        df = us[us.state == ss.rank_state].reset_index(drop=True)
+        df.insert(1, "us_rank", df["rank"])
+        df["rank"] = range(1, len(df) + 1)
+        where = (f"{len(df):,} counties scored in {STATE_NAMES.get(ss.rank_state, ss.rank_state)} "
+                 f"(of {len(us):,} in the U.S.)")
+    else:
+        df = us
+        where = f"{len(df):,} counties scored"
+    st.caption(f"{where} · flying from {h.county}, {h.state} · ideal temperature {ss.answers['ideal']}°F")
     st.html(board_html(df.head(10)))
     if entered("departures"):
         play("flap_clatter")
@@ -308,14 +343,15 @@ def departures_page():
                                        line=dict(width=1.6, color=ACCENT), hoverinfo="skip", showlegend=False))
     routes.add_trace(go.Scattergeo(
         lon=top.lon, lat=top.lat, mode="markers+text", text=top["rank"].astype(str), textposition="top center",
-        marker=dict(size=10, color=ACCENT, line=dict(width=1, color="#FFFFFF")), name="Top 10 destinations",
+        marker=dict(size=10, color=ACCENT, line=dict(width=1, color="#FFFFFF")), name=f"Top {len(top)} destinations",
         customdata=np.stack([top.label, top.fit.round(1), top.distance.round(0)], axis=1),
         hovertemplate="%{customdata[0]}<br>Fit score %{customdata[1]} of 100<br>%{customdata[2]} miles from home<extra></extra>"))
     routes.add_trace(go.Scattergeo(lon=[h.lon], lat=[h.lat], mode="markers", name=f"Home: {h.county}, {h.state}",
                                    marker=dict(size=14, color=BLUE, symbol="star")))
     routes.update_geos(scope="usa", projection_type="albers usa", bgcolor="rgba(0,0,0,0)",
                        landcolor="#F7FBFE", subunitcolor="#9DB8D0", showlakes=False)
-    routes.update_layout(title="Flight routes from home to your top 10 (straight-line)")
+    routes.update_layout(title=f"Flight routes from home to your top {len(top)} (straight-line)"
+                         + (f" in {STATE_NAMES.get(ss.rank_state)}" if filtered else ""))
     c2.plotly_chart(plot_style(routes), width="stretch")
 
     contrib = go.Figure()
@@ -323,14 +359,15 @@ def departures_page():
     for f in FACTORS:
         contrib.add_trace(go.Bar(y=top_rev.label, x=top_rev[f"pts_{f.key}"], orientation="h", name=f.name,
                                  hovertemplate=f"{f.name}: %{{x:.1f}} points<extra></extra>"))
-    contrib.update_layout(barmode="stack", title="Where each top-10 fit score comes from",
+    contrib.update_layout(barmode="stack", title=f"Where each top-{len(top)} fit score comes from",
                           xaxis_title="Fit score points (weight × factor score, 0-100)")
     st.plotly_chart(plot_style(contrib, 460), width="stretch")
 
-    st.subheader("Full ranking")
-    n = st.slider("Counties to show", 10, len(df), 25, step=5)
+    st.subheader("Full ranking" + (f" · {STATE_NAMES.get(ss.rank_state)}" if filtered else ""))
+    n = st.slider("Counties to show", 10, len(df), min(25, len(df)), step=5) if len(df) > 10 else len(df)
     show = df.head(n)
-    cols = {"rank": "Rank", "label": "County", "fit": "Fit score (0-100)"}
+    cols = ({"rank": f"Rank in {ss.rank_state}", "us_rank": "U.S. rank"} if filtered else {"rank": "Rank"}) \
+        | {"label": "County", "fit": "Fit score (0-100)"}
     table = show[list(cols)].rename(columns=cols)
     for f in FACTORS:
         decimals = 0 if f.key in ("distance", "rent", "income", "disasters") else 1
@@ -420,6 +457,7 @@ def how_page():
     all_n = len(counties)
     df = current_scores()
     noise_j = int((df.finance_noise == "J").sum())
+    pop_share = df.population.sum() / counties.population.sum() * 100
     zero_fin = int((counties.finance_jobs == 0).sum())
     missing = {c: int(counties[c].isna().sum()) for c in ["rent", "income", "unemployment", "mig_per_1000",
                                                            "t_annual", "finance_per_1000", "young_share"]}
@@ -454,25 +492,32 @@ equal weight (1/{N_STEPS}). Your current weights:
 
     st.markdown(f"""
 ### How the fit score is computed
-1. **Factor score.** For each factor, the {len(df):,} scored counties are ranked, and each county gets a
+1. **Which counties are scored.** A county is scored when it has data for every factor you gave at
+   least 1 point. A factor you answered "Not at all" (weight 0) never leaves a county out. With your
+   current answers, **{len(df):,} counties** are scored. Answering "Not at all" for low rent, for example,
+   adds the many counties Zillow has no rent for.
+2. **Factor score.** For each factor, the scored counties that have a value are ranked, and each gets a
    percentile score from 0 to 100: the best county on that factor scores 100 and the worst scores 0
    (score = (rank - 1) / (number of counties - 1) × 100, ties share their average rank). "Better" follows
-   the direction in the table above.
-2. **Two factors depend on you.** *Close to home* is the straight-line (great-circle) distance between
+   the direction in the table above. A county with no value for a weight-0 factor shows "n/a" there.
+3. **Two factors depend on you.** *Close to home* is the straight-line (great-circle) distance between
    the center of your home county and the center of each county. *Your kind of weather* is the average,
    over the 12 months, of the gap between that month's 2015-2024 mean temperature and your ideal
    temperature; a smaller gap is better.
-3. **Fit score** = the sum over the {N_STEPS} factors of (weight × factor score). It runs from 0 to 100.
-   Counties are ranked by fit score; a tie is broken by the larger population.
+4. **Fit score** = the sum over the {N_STEPS} factors of (weight × factor score). It runs from 0 to 100.
+   A weight-0 factor adds 0 points. Counties are ranked by fit score; a tie is broken by the larger population.
+5. **Ranking within a state.** The Departures page can show one state's counties only. Their fit scores
+   do not change (each is still compared with every scored county in the U.S.); the rank is counted
+   within the state, and the U.S. rank is shown beside it.
 
 ### Caveats
-- **Counties left out.** A county is scored only if it has a rent, an income, an unemployment rate, a
-  migration figure, a temperature, a finance-jobs figure, and an age share, so {len(df):,} of {all_n:,} counties are ranked. Missing values:
+- **Counties left out.** A county is left out when it lacks data for a factor you gave weight to. With
+  your current answers {len(df):,} of {all_n:,} counties are ranked, holding {pop_share:.0f}% of the U.S.
+  population. With every factor weighted, the rent data is the limit (about 1,390 counties). Missing values:
   rent {missing['rent']:,} (Zillow publishes rents mainly for larger counties), income {missing['income']:,},
   finance jobs {missing['finance_per_1000']:,}, age {missing['young_share']:,},
   unemployment {missing['unemployment']:,}, migration {missing['mig_per_1000']:,}, temperature
-  {missing['t_annual']:,}. The ranked counties hold about 91% of the U.S. population, but small rural
-  counties are mostly missing.
+  {missing['t_annual']:,}. When rent carries weight, small rural counties are mostly missing.
 - **Puerto Rico** (78 municipios) has no population estimate in the Census file and no NOAA temperature.
 - **Connecticut** switched from 8 counties to 9 planning regions in 2022. Zillow, the BLS unemployment
   data, and NOAA still use the old counties, so Connecticut's 9 regions are not scored.

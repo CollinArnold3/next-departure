@@ -1,8 +1,9 @@
 # Next Departure
 
 **Where should a finance graduate land?** A Streamlit website that asks nine check-in
-questions, turns the answers into weights, and ranks 1,391 U.S. counties by how well each
-one fits. A plane flies a little farther across the sky with each answer; the results
+questions, turns the answers into weights, and ranks U.S. counties by how well each
+one fits: about 1,390 when every factor counts, and up to about 3,130 when rent doesn't (Zillow
+publishes rent for fewer counties). Rankings can be shown for the whole country or within one state. A plane flies a little farther across the sky with each answer; the results
 arrive on a split-flap departures board.
 
 **Live site: [collinarnold.streamlit.app](https://collinarnold.streamlit.app/)**
@@ -16,7 +17,7 @@ Capstone project for FINN 43203, Financial Data Analytics I (Walton College, Uni
 | Page | What it does |
 |---|---|
 | **Check-in** | Nine questions, one per factor (how much each matters, 0 to 4 points), plus your home county and ideal temperature. Shows the weight each factor received. |
-| **Departures** | The top 10 on a split-flap board, a chart of your weights, a route map, each county's score broken down by factor, and the full ranking. |
+| **Departures** | Rank within all states or one state; the top 10 on a split-flap board, a chart of your weights, a route map, each county's score broken down by factor, and the full ranking. |
 | **Compare** | Pick any two counties: boarding passes, a side-by-side table, factor scores, and monthly temperatures against your ideal. |
 | **How this works** | Every source and its date, how answers become weights, the fit score formula, the caveats, and the download record for each data file. |
 
@@ -36,7 +37,8 @@ Capstone project for FINN 43203, Financial Data Analytics I (Walton College, Uni
 
 **Fit score.** Each factor becomes a percentile score from 0 (worst county) to 100 (best).
 Each factor's weight is its points divided by the total points, and the fit score is the
-weighted sum of the percentile scores, from 0 to 100.
+weighted sum of the percentile scores, from 0 to 100. A county is scored when it has data for
+every factor with weight above 0, so a factor answered "Not at all" never leaves a county out.
 
 ## Extras
 

@@ -7,8 +7,13 @@ import numpy as np
 import pandas as pd
 
 MONTHS = [f"t{m:02d}" for m in range(1, 13)]
-BASE_REQUIRED = ["rent", "income", "unemployment", "mig_per_1000", "t_annual",
-                 "finance_per_1000", "young_share"]
+# The data columns each factor needs. Distance is known for every county, and a county
+# with no disaster declaration has 0, so those two factors never leave a county out.
+NEEDS = {
+    "distance": [], "rent": ["rent"], "income": ["income"], "unemployment": ["unemployment"],
+    "finance_per_1000": ["finance_per_1000"], "young_share": ["young_share"],
+    "mig_per_1000": ["mig_per_1000"], "temp_gap": MONTHS, "disasters": [],
+}
 
 
 @dataclass(frozen=True)
@@ -86,22 +91,30 @@ def miles_from(lat0, lon0, lat, lon):
 
 
 def percentile_score(values: pd.Series, better: str) -> pd.Series:
-    """0-100 within the scored counties; the best county gets 100, the worst 0."""
+    """0-100 among the scored counties that have a value; the best gets 100, the worst 0.
+    A county with no value gets no score (missing)."""
     x = values if better == "higher" else -values
     r = x.rank(method="average")
-    return (r - 1) / (len(x) - 1) * 100
+    n = x.notna().sum()
+    return (r - 1) / (n - 1) * 100 if n > 1 else r * 0 + 100
+
+
+def required_columns(weights: dict) -> list:
+    """Columns a county must have to be scored: those of every factor with weight above 0."""
+    return sorted({c for k, w in weights.items() if w > 0 for c in NEEDS[k]})
 
 
 def score(counties: pd.DataFrame, home_fips: str, ideal_temp: float, weights: dict) -> pd.DataFrame:
     """Return the scored counties, best fit first."""
-    df = counties.dropna(subset=BASE_REQUIRED).copy()
+    df = counties.dropna(subset=required_columns(weights)).copy()
     home = counties.loc[counties.fips == home_fips].iloc[0]
     df["distance"] = miles_from(home.lat, home.lon, df.lat, df.lon)
-    df["temp_gap"] = (df[MONTHS] - ideal_temp).abs().mean(axis=1)
+    df["temp_gap"] = (df[MONTHS] - ideal_temp).abs().mean(axis=1, skipna=False)
     df["fit"] = 0.0
     for f in FACTORS:
         df[f"pct_{f.key}"] = percentile_score(df[f.key], f.better)
-        df[f"pts_{f.key}"] = weights[f.key] * df[f"pct_{f.key}"]
+        # A factor with weight 0 adds 0 points, even for a county with no value for it.
+        df[f"pts_{f.key}"] = (weights[f.key] * df[f"pct_{f.key}"]).fillna(0)
         df["fit"] += df[f"pts_{f.key}"]
     df = df.sort_values(["fit", "population"], ascending=[False, False]).reset_index(drop=True)
     df.insert(0, "rank", range(1, len(df) + 1))
